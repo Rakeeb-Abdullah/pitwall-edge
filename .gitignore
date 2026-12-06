@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+data/fastf1_cache/
+data/raw/*
+data/processed/*
+data/faults/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+!data/faults/.gitkeep
+mlruns/
