@@ -1,0 +1,16 @@
+openf1:
+  base_url: https://api.openf1.org/v1
+  year: 2024
+  country_name: "Bahrain"
+  session_name: "Race"
+  driver_numbers: [1, 16, 44]
+  max_laps_per_driver: 15
+
+resampling:
+  target_hz: 10
+  continuous_cols: ["speed", "rpm", "throttle"]
+  discrete_cols: ["n_gear", "brake"]
+
+output:
+  raw_parquet: "data/raw/normal_laps.parquet"
+  processed_parquet: "data/processed/normal_laps.parquet"

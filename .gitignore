@@ -10,3 +10,7 @@ data/faults/*
 !data/processed/.gitkeep
 !data/faults/.gitkeep
 mlruns/
+
+!data/raw/*.dvc
+!data/processed/*.dvc
+!data/faults/*.dvc
