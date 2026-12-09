@@ -11,6 +11,16 @@ resampling:
   continuous_cols: ["speed", "rpm", "throttle"]
   discrete_cols: ["n_gear", "brake"]
 
+brake_model:
+  t_amb: 35.0
+  t_init: 350.0
+  k_heat: 0.55
+  k_cool: 0.025
+  alpha_airflow: 0.012
+  noise_std: 1.5
+  seed: 42
+
 output:
   raw_parquet: "data/raw/normal_laps.parquet"
   processed_parquet: "data/processed/normal_laps.parquet"
+  with_brakes_parquet: "data/processed/telemetry_with_brakes.parquet"
