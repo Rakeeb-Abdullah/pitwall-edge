@@ -34,7 +34,7 @@ if __name__ == "__main__":
         temps = add_temp_data(
             cfg["brake_model"], lap_df, 1 / cfg["resampling"]["target_hz"]
         )
-        lap_df["brake_temp"] = temps
+        lap_df["brake_temp_c"] = temps
         df_w_temp = pd.concat([df_w_temp, lap_df])
 
     print(df_w_temp.head())

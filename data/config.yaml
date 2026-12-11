@@ -20,7 +20,22 @@ brake_model:
   noise_std: 1.5
   seed: 42
 
+splits:
+  train_ratio: 0.70
+  val_ratio: 0.15
+  test_ratio: 0.15
+  seed: 42
+
+
 output:
   raw_parquet: "data/raw/normal_laps.parquet"
   processed_parquet: "data/processed/normal_laps.parquet"
   with_brakes_parquet: "data/processed/telemetry_with_brakes.parquet"
+  splits:
+  train_ratio: 0.70
+  val_ratio: 0.15
+  test_ratio: 0.15
+  seed: 42
+  train_parquet: "data/processed/train.parquet"
+  val_parquet: "data/faults/val.parquet"
+  test_parquet: "data/faults/test.parquet"

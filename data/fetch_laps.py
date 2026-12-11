@@ -1,10 +1,10 @@
+import time
+
+import pandas as pd
 import requests
+import yaml
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
-import yaml
-from pathlib import Path
-import pandas as pd
-import time
 
 
 def load_config(path: str = "data/config.yaml") -> dict:
@@ -126,10 +126,6 @@ def resample_data(lap_df: pd.DataFrame, target_hz, continuous_cols, discrete_col
     df_resampled = df_resampled.reset_index(drop=True)
     print(df_resampled.head())
     return df_resampled
-
-
-# df_raw=fetch_data(cfg["openf1"],session)
-# df_raw.to_parquet(cfg["output"]["raw_parquet"],index=False)
 
 
 if __name__ == "__main__":
