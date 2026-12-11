@@ -1,11 +1,11 @@
 # PitWall-Edge State
-- Current Phase: 4A (ONNX Export, Parity Check & Raspberry Pi Prep)
+- Current Phase: 4A (ONNX Export, Parity Check & Test Set Benchmark)
 - Hardware: Linux laptop (RTX 4060 8GB) + Raspberry Pi 5 (64-bit)
-- Decisions: 10 Hz OpenF1 + physics brake-temp; 100 Hz synthetic stress mode; JSON scaler + per-channel 99th-pct error scaling (no sklearn/pickle on Pi); MQTT; QLoRA in Phase 6.
+- Decisions: 10 Hz OpenF1 + physics brake-temp; 100 Hz synthetic stress mode; JSON scaler + per-channel 99th-pct error scaling (`k=1`, `max` aggregation, no sklearn/pickle on Pi); 99th-pct train threshold (`2.41`); MQTT; QLoRA in Phase 6.
 - Completed:
-  - Phase 1: Repo scaffold, DVC, OpenF1 10 Hz ingestion, physics brake_temp_c, lap-level train/val/test splits + 4 fault injectors, pytest data contracts, Makefile.
+  - Phase 1: Repo scaffold, DVC, OpenF1 10 Hz ingestion, physics `brake_temp_c`, lap-level train/val/test splits + 4 fault injectors, pytest data contracts, Makefile.
   - Phase 2: Leak-free JSON scaler (`training/scaler.json`), 30-step sliding windows `(N, 30, 6)`, shared evaluator (`training/metrics.py`), Z-score baseline (`training/baseline.py`).
-  - Phase 3: 1D-TCN Autoencoder (`training/model.py`), GPU training loop + per-channel max scoring (`training/train.py`), saved `tcn_ae.pt` and `threshold.json`.
-- Validation Benchmark (val.parquet, 99.5th pct train):
+  - Phase 3: 1D-TCN Autoencoder (`training/model.py`, 50 epochs, MSE `0.0058`), GPU training loop + per-channel max scoring (`training/train.py`), diagnostic plots, saved `training/tcn_ae.pt` and `training/threshold.json`.
+- Validation Benchmark (`val.parquet`, 99th-pct train threshold):
   - Z-Score Baseline: PR-AUC 0.2064 | F1 0.1970 | Clean FP 0.0067 | 8/24 faults caught
-  - 1D-TCN (Per-Channel Max, k=1): PR-AUC 0.4536 | F1 0.3800 | Clean FP 0.0046 | 24/24 faults caught (dropout 0.0s, spike 0.0s, stuck 2.22s, drift 7.97s)
+  - 1D-TCN (50 epochs, Per-Channel Max, k=1): PR-AUC 0.5412 | F1 0.5905 | Clean FP 0.0087 | 24/24 faults caught (dropout 0.0s, spike 0.0s, stuck 0.82s, drift 4.63s)

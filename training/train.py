@@ -15,7 +15,7 @@ def train(model: nn.Module, train_loader, device, epochs: int = 30):
     model.train()
     criterion = nn.MSELoss()
     optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3, weight_decay=1e-4)
-    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=30)
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs)
 
     for i in range(epochs):
         total_loss = 0
@@ -73,7 +73,7 @@ if __name__ == "__main__":
     X_val, y_val, meta_val = create_windows(val_scaled, window_size=30, stride=1)
 
     train_ds = TensorDataset(torch.from_numpy(X_train))
-    train_loader = DataLoader(train_ds, batch_size=256, shuffle=True)
+    train_loader = DataLoader(train_ds, batch_size=64, shuffle=True)
 
     val_ds = TensorDataset(torch.from_numpy(X_val))
     val_loader = DataLoader(val_ds, batch_size=256, shuffle=False)
@@ -82,20 +82,20 @@ if __name__ == "__main__":
     model = TCNAutoencoder()
     model.to(device)
 
-    train(model, train_loader, device)
+    train(model, train_loader, device, epochs=50)
 
     train_ch_err = score_windows(model, X_train, device, k=1)
     ch_scale = np.maximum(np.quantile(train_ch_err, 0.99, axis=0), 1e-6)
 
     train_scores = (train_ch_err / ch_scale).max(axis=1)
-    threshold = float(np.quantile(train_scores, 0.995))
+    threshold = float(np.quantile(train_scores, 0.99))
 
     val_ch_err = score_windows(model, X_val, device, k=1)
     val_scores = (val_ch_err / ch_scale).max(axis=1)
     results = evaluate_scores(val_scores, y_val, meta_val, threshold)
 
     print(f"\nChannel 99th-pct scales: {np.round(ch_scale, 4)}")
-    print(f"Threshold (99.5th pct train): {threshold:.4f}")
+    print(f"Threshold (99th pct train): {threshold:.4f}")
     print(json.dumps(results, indent=2))
 
     torch.save(model.state_dict(), "training/tcn_ae.pt")
