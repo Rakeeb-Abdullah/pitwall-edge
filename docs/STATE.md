@@ -1,11 +1,7 @@
 # PitWall-Edge State
-- Current Phase: 5 (Raspberry Pi 5 Edge Runtime, Latency Benchmark & MQTT Watchdog)
+- Current Phase: 5B -> 6 (Pi 5 ARM64 Deployment / LLM Fault Diagnostician)
 - Hardware: Linux laptop (RTX 4060 8GB) + Raspberry Pi 5 (64-bit)
 - Decisions: 10 Hz OpenF1 + physics brake-temp; 100 Hz synthetic stress mode; JSON scaler + per-channel 99th-pct error scaling (`k=1`, `max` aggregation, no sklearn/pickle on Pi); 99th-pct train threshold (`2.41`); MQTT; QLoRA in Phase 6.
 - Completed:
-  - Phase 1: Repo scaffold, DVC, OpenF1 10 Hz ingestion, physics `brake_temp_c`, lap-level train/val/test splits + 4 fault injectors, pytest data contracts, Makefile.
-  - Phase 2: Leak-free JSON scaler (`training/scaler.json`), 30-step sliding windows `(N, 30, 6)`, shared evaluator (`training/metrics.py`), Z-score baseline (`training/baseline.py`).
-  - Phase 3: 1D-TCN Autoencoder (`training/model.py`, 50 epochs, MSE `0.0058`), GPU training loop + per-channel max scoring (`training/train.py`), diagnostic plots, saved `training/tcn_ae.pt` and `training/threshold.json`.
-  - Phase 4: ONNX export (`training/export_onnx.py`), PyTorch vs ONNX parity verified (`max_abs_diff = 2.86e-06`), final locked evaluation on `test.parquet` via ONNX Runtime.
-- Locked Test Benchmark (`test.parquet`, ONNX Runtime, 99th-pct train threshold):
-  - PR-AUC 0.5538 | F1 0.5822 | Clean FP 0.0084 | 32/32 faults caught (dropout 0.0s, spike 0.0s, stuck 0.86s, drift 5.46s)
+  - Phase 1–4: Data pipeline, scaler/windows, 50-epoch 1D-TCN (`tcn_ae.onnx`), ONNX parity (`2.86e-06`), locked `test.parquet` benchmark (32/32 faults caught, PR-AUC 0.5538, Clean FP 0.0084).
+  - Phase 5 (Local): Streaming ring-buffer detector (`edge/detector.py`), latency benchmark (`edge/benchmark.py`: 0.292 ms mean / 0.388 ms p99 on x86 CPU), MQTT watchdog (`edge/mqtt_node.py`) + scenario replayer (`edge/replay_pub.py`) verified end-to-end.
