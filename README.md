@@ -1,14 +1,56 @@
 # PitWall-Edge
 
-**Real-time F1 telemetry anomaly detection on Raspberry Pi 5 + local LLM fault diagnosis & Pit-Wall Command Center.**
-
-PitWall-Edge splits real-time motorsport telemetry monitoring into two latency tiers:
-1. **Edge Tier (Raspberry Pi 5, CPU ONNX Runtime):** A lightweight 1D-TCN autoencoder (`training/tcn_ae.onnx`) processes 30-frame (`3.0 s` @ `10 Hz`) windows across 6 channels in **< 0.5 ms/frame** using a dual fast/smooth-EMA detector (`dual_ema`), flagging both instant sensor glitches and gradual thermal drifts.
-2. **Pit-Wall Tier (Laptop RTX 4060 + Ollama):** `laptop/llm_node.py` subscribes to gated Pi alerts over MQTT, queries a local LLM (`qwen2.5:3b`, JSON mode) to classify the physical fault mode vs normal driving transients, and streams live telemetry, predictions, LLM diagnoses, and post-run benchmarks to a zero-dependency web dashboard (`laptop/dashboard.py`).
+**An AI "co-engineer" for Formula 1 race cars — catching sensor failures and overheating brakes in less than a millisecond on a Raspberry Pi, then explaining what went wrong in plain English on a live Pit-Wall dashboard.**
 
 ---
 
-## Architecture
+## What Is PitWall-Edge? (In Plain English)
+
+During a Formula 1 race, a car streams hundreds of sensor readings every second — **speed, engine RPM, throttle, gear, brake pressure, and brake temperature**. If a brake starts overheating or a speed sensor suddenly glitches, race engineers have only seconds to react before a crash or retirement.
+
+**PitWall-Edge** recreates a real F1 pit-wall monitoring system using two everyday computers:
+
+1. **The "On-Car" Watchdog (Raspberry Pi 5):**
+   - Watches 6 live car sensors 10 times per second using real 2024 Bahrain Grand Prix telemetry.
+   - Instead of hard-coded rules, a compact AI model learned what **normal racing looks like** from clean laps.
+   - Every fraction of a second, it compares what the car *actually* did against what it *expected* a healthy car to do. If something looks abnormal (a sudden spike, a dead sensor, a frozen reading, or overheating brakes), it raises an alert in **under 0.5 milliseconds**.
+
+2. **The "Pit-Wall" AI Race Engineer (Laptop + Local LLM + Live Dashboard):**
+   - Whenever the Raspberry Pi raises an alert, a local AI assistant (`qwen2.5:3b` running privately on the laptop GPU — no cloud or internet needed) reads the alert and writes a **plain-English diagnosis and recommended action** (for example: *"Brake temperature is drifting abnormally high — adjust brake bias and manage cooling"*), while filtering out harmless one-frame braking blips.
+   - Everything appears live on a dark-mode **Pit-Wall Web Dashboard** (`http://127.0.0.1:8080`) with real-time sensor charts, anomaly graphs, live AI diagnoses, and a one-click downloadable test report.
+
+---
+
+## Live Pit-Wall Command Center
+
+### Real-Time Telemetry, Anomaly Score, Predictions & LLM Diagnostician
+![PitWall-Edge Live Dashboard](docs/assets/dashboard_live.png)
+
+### Post-Run Scenario & Benchmark Scorecard (`metrics.py`)
+![PitWall-Edge Post-Run Benchmark Scorecard](docs/assets/dashboard_benchmark.png)
+
+---
+
+## Visual Examples: How the AI Spots Faults
+
+In each plot below:
+- **Solid blue line (top):** Actual telemetry coming off the car.
+- **Dashed orange line (top):** What the AI model expected a healthy car to do.
+- **Blue error curve vs Red dotted line (bottom):** When the gap between actual and expected crosses the red threshold, an alarm fires.
+
+| Instant Sensor Spike | Sudden Sensor Dropout |
+| :---: | :---: |
+| ![Sensor Spike Detection](docs/assets/fault_sensor_spike.png) | ![Sensor Dropout Detection](docs/assets/fault_sensor_dropout.png) |
+| *Single-frame unphysical spike caught instantly (`0.00 s` delay).* | *Sensor suddenly drops out while the rest of the car runs normally (`0.00 s` delay).* |
+
+| Stuck / Frozen Sensor | Gradual Brake Overheating (`brake_drift`) |
+| :---: | :---: |
+| ![Stuck Sensor Detection](docs/assets/fault_stuck_sensor.png) | ![Brake Drift Detection](docs/assets/fault_brake_drift.png) |
+| *Sensor freezes while speed/RPM keep changing (`0.92 s` mean delay).* | *Slow thermal drift caught early by the smoothed EMA branch (`3.88 s` mean delay).* |
+
+---
+
+## Technical Architecture
 
 ```
 stream_driver.py (or Dashboard "Start Stint")
@@ -115,5 +157,5 @@ LLM_BACKEND=mock make demo-local # instant zero-GPU mode
 ├── laptop/         # Ollama LLM diagnostician, SFT dataset builder, Web Dashboard
 ├── scripts/        # One-command local demo launcher
 ├── tests/          # Pytest test suite
-└── docs/STATE.md   # Project phase log & hardware decisions
+└── docs/           # Architecture state log (STATE.md) & README assets
 ```

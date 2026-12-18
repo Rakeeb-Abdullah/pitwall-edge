@@ -2,6 +2,7 @@
 __pycache__/
 *.pyc
 .pytest_cache/
+.ruff_cache/
 data/fastf1_cache/
 data/raw/*
 data/processed/*
@@ -9,6 +10,9 @@ data/faults/*
 !data/raw/.gitkeep
 !data/processed/.gitkeep
 !data/faults/.gitkeep
+data/diagnostics/alerts_log.jsonl
+pitwall_report_*.md
+pitwall_report_*.json
 mlruns/
 
 !data/raw/*.dvc
