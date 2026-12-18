@@ -5,6 +5,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import torch
+from calibrate import compute_dual_scores
 from metrics import evaluate_scores
 from model import TCNAutoencoder
 from preprocess import create_windows, load_scaler, transform_df
@@ -87,16 +88,44 @@ def main() -> None:
     model.load_state_dict(state_dict)
     model.eval()
 
+    mode = str(thresh_cfg.get("mode", "single"))
     ch_err = score_windows(model, X, device, k=score_k, batch_size=args.batch_size)
-    raw_scores = (ch_err / ch_scale).max(axis=1)
-    scores = smooth_scores(raw_scores, args.smooth_win)
+    if mode == "dual_ema":
+        smooth_k = int(thresh_cfg.get("smooth_k", 5))
+        ch_scale_smooth = np.asarray(thresh_cfg["ch_scale_smooth"], dtype=np.float32)
+        ema_alpha = float(thresh_cfg["ema_alpha"])
+        fast_threshold = float(thresh_cfg["fast_threshold"])
+        ema_threshold = float(thresh_cfg["ema_threshold"])
+        min_consec = int(thresh_cfg.get("min_consec", 1))
 
-    results = evaluate_scores(scores, y, meta, threshold)
+        ch_err_smooth = score_windows(
+            model, X, device, k=smooth_k, batch_size=args.batch_size
+        )
+        scores, gated_preds = compute_dual_scores(
+            ch_err,
+            ch_err_smooth,
+            meta,
+            ch_scale,
+            ch_scale_smooth,
+            ema_alpha,
+            fast_threshold,
+            ema_threshold,
+            min_consec,
+        )
+    else:
+        raw_scores = (ch_err / ch_scale).max(axis=1)
+        scores = smooth_scores(raw_scores, args.smooth_win)
+        gated_preds = (scores >= threshold).astype(np.int64)
+
+    results = evaluate_scores(scores, y, meta, threshold, preds=gated_preds)
     print(
-        f"Device: {device} | Windows: {len(X)} | smooth_win={args.smooth_win} "
-        f"| Threshold: {threshold:.4f}"
+        f"Device: {device} | Mode: {mode} | Windows: {len(X)} | "
+        f"smooth_win={args.smooth_win} | Threshold: {threshold:.4f}"
     )
-    print_confusion(scores, y, threshold, "configured")
+    print(
+        f"[{mode}] P={results['precision']:.3f}, R={results['recall']:.3f}, "
+        f"F1={results['f1']:.4f} | TP={results['tp']}, FP={results['fp']}, FN={results['fn']}"
+    )
     print(json.dumps(results, indent=2))
 
     if args.sweep:

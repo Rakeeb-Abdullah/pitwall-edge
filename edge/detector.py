@@ -33,6 +33,17 @@ class TelemetryDetector:
         self.window_size = int(thresh_cfg.get("window_size", 30))
         self.score_k = int(thresh_cfg.get("score_k", 1))
 
+        # Optional dual fast+EMA mode calibrated by training/calibrate.py
+        self.mode = str(thresh_cfg.get("mode", "single"))
+        self.smooth_k = int(thresh_cfg.get("smooth_k", 5))
+        self.ch_scale_smooth = np.array(
+            thresh_cfg.get("ch_scale_smooth", thresh_cfg["ch_scale"]), dtype=np.float32
+        )
+        self.ema_alpha = float(thresh_cfg.get("ema_alpha", 0.35))
+        self.fast_threshold = float(thresh_cfg.get("fast_threshold", self.threshold))
+        self.ema_threshold = float(thresh_cfg.get("ema_threshold", self.threshold))
+        self.min_consec = int(thresh_cfg.get("min_consec", 1))
+
         sess_opts = ort.SessionOptions()
         if intra_op_threads is not None:
             sess_opts.intra_op_num_threads = intra_op_threads
@@ -45,20 +56,50 @@ class TelemetryDetector:
         )
         self.input_name = self.sess.get_inputs()[0].name
         self.buffer: deque[np.ndarray] = deque(maxlen=self.window_size)
+        self.ema = np.zeros(len(self.feature_cols), dtype=np.float32)
+        self.consec = 0
 
     def reset(self) -> None:
         self.buffer.clear()
+        self.ema.fill(0.0)
+        self.consec = 0
 
     def score_window(self, window: np.ndarray) -> dict[str, Any]:
         recon = self.sess.run(None, {self.input_name: window})[0]
-        latest_err = ((window - recon) ** 2)[0, -self.score_k :, :].mean(axis=0)
-        ratios = latest_err / self.ch_scale
+        sq_err = (window - recon) ** 2
+        fast_err = sq_err[0, -self.score_k :, :].mean(axis=0)
 
-        top_idx = int(np.argmax(ratios))
-        score = float(ratios[top_idx])
+        if self.mode == "dual_ema":
+            smooth_err = sq_err[0, -self.smooth_k :, :].mean(axis=0)
+            fast_ratios = fast_err / self.ch_scale
+            smooth_ratios = smooth_err / self.ch_scale_smooth
+            self.ema = (
+                self.ema_alpha * smooth_ratios + (1.0 - self.ema_alpha) * self.ema
+            )
+
+            fast_norm = fast_ratios / self.fast_threshold
+            ema_norm = self.ema / self.ema_threshold
+            ratios = np.maximum(fast_norm, ema_norm)
+            top_idx = int(np.argmax(ratios))
+            score = float(ratios[top_idx])
+
+            if float(fast_norm.max()) >= 1.0:
+                self.consec += 1
+                is_anomaly = True
+            elif float(ema_norm.max()) >= 1.0:
+                self.consec += 1
+                is_anomaly = self.consec >= self.min_consec
+            else:
+                self.consec = 0
+                is_anomaly = False
+        else:
+            ratios = fast_err / self.ch_scale
+            top_idx = int(np.argmax(ratios))
+            score = float(ratios[top_idx])
+            is_anomaly = bool(score >= self.threshold)
 
         return {
-            "is_anomaly": bool(score >= self.threshold),
+            "is_anomaly": bool(is_anomaly),
             "score": round(score, 4),
             "threshold": round(self.threshold, 4),
             "top_channel": self.feature_cols[top_idx],

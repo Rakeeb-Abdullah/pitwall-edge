@@ -1,8 +1,16 @@
 import argparse
+import sys
 import time
+from pathlib import Path
 
 import numpy as np
 from detector import TelemetryDetector
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT / "training") not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT / "training"))
+
+from metrics import summarize_latency
 
 
 def main() -> None:
@@ -31,17 +39,16 @@ def main() -> None:
         detector.score_window(dummy_window)
         latencies_ms[i] = (time.perf_counter() - t0) * 1000.0
 
-    p50, p95, p99 = np.percentile(latencies_ms, [50, 95, 99])
-    mean_ms = float(latencies_ms.mean())
-    max_hz = 1000.0 / mean_ms
+    stats = summarize_latency(latencies_ms)
+    assert stats is not None
 
     print(f"Iterations : {args.iters} (warmup={args.warmup}, threads={args.threads})")
-    print(f"Mean       : {mean_ms:.3f} ms ({max_hz:.1f} Hz max)")
-    print(f"p50        : {p50:.3f} ms")
-    print(f"p95        : {p95:.3f} ms")
-    print(f"p99        : {p99:.3f} ms")
-    print(f"10 Hz OK?  : {'YES' if p99 < 100.0 else 'NO'} (< 100 ms)")
-    print(f"100 Hz OK? : {'YES' if p99 < 10.0 else 'NO'} (< 10 ms)")
+    print(f"Mean       : {stats['mean_ms']:.3f} ms ({stats['max_hz']:.1f} Hz max)")
+    print(f"p50        : {stats['p50_ms']:.3f} ms")
+    print(f"p95        : {stats['p95_ms']:.3f} ms")
+    print(f"p99        : {stats['p99_ms']:.3f} ms")
+    print(f"10 Hz OK?  : {'YES' if stats['ok_10hz'] else 'NO'} (< 100 ms)")
+    print(f"100 Hz OK? : {'YES' if stats['ok_100hz'] else 'NO'} (< 10 ms)")
 
 
 if __name__ == "__main__":

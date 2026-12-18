@@ -52,7 +52,7 @@ def score_windows(
         for (x,) in loader:
             x = x.to(device)
             x_hat = model(x)
-            per_ch_err, _ = model.compute_anomaly_score(x, x_hat, k=k)
+            per_ch_err, _ = model.compute_anomaly_score(x, x_hat, k=k)  # type: ignore
             ch_err = per_ch_err[:, -k:, :].mean(dim=1)  # shape: (B, 6)
             all_errs.append(ch_err.cpu().numpy())
 

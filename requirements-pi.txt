@@ -1,0 +1,4 @@
+# Lightweight runtime dependencies for Raspberry Pi 5 (ARM64)
+numpy>=2.0
+onnxruntime>=1.18
+paho-mqtt>=2.1

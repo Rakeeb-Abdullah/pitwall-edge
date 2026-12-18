@@ -1,4 +1,5 @@
 from collections import defaultdict
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -10,9 +11,16 @@ def evaluate_scores(
     y_true: np.ndarray,
     meta_df: pd.DataFrame,
     threshold: float,
-) -> dict:
-    """Compute PR-AUC, F1, clean-lap FP rate, and per-fault Time-to-Detect (TTD)."""
-    preds = (scores >= threshold).astype(np.int64)
+    preds: np.ndarray | None = None,
+) -> dict[str, Any]:
+    """Compute PR-AUC, F1, P/R, clean-lap FP rate, and per-fault Time-to-Detect (TTD)."""
+    scores = np.asarray(scores, dtype=np.float64)
+    y_true = np.asarray(y_true, dtype=np.int64)
+    if preds is None:
+        preds = (scores >= threshold).astype(np.int64)
+    else:
+        preds = np.asarray(preds, dtype=np.int64)
+
     df = meta_df.reset_index(drop=True).copy()
     df["y"] = y_true
     df["pred"] = preds
@@ -44,9 +52,46 @@ def evaluate_scores(
             "mean_ttd_s": round(float(np.mean(detected)), 2) if detected else None,
         }
 
+    tp = int(((preds == 1) & (y_true == 1)).sum())
+    fp = int(((preds == 1) & (y_true == 0)).sum())
+    fn = int(((preds == 0) & (y_true == 1)).sum())
+    precision = tp / max(tp + fp, 1)
+    recall = tp / max(tp + fn, 1)
+    pr_auc = (
+        round(float(average_precision_score(y_true, scores)), 4)
+        if len(np.unique(y_true)) >= 2
+        else None
+    )
+
     return {
-        "pr_auc": round(float(average_precision_score(y_true, scores)), 4),
+        "windows": len(y_true),
+        "pr_auc": pr_auc,
         "f1": round(float(f1_score(y_true, preds, zero_division=0)), 4),
+        "precision": round(float(precision), 4),
+        "recall": round(float(recall), 4),
+        "tp": tp,
+        "fp": fp,
+        "fn": fn,
         "clean_fp_rate": round(clean_fps / max(clean_total, 1), 4),
         "per_fault": per_fault,
+    }
+
+
+def summarize_latency(latencies_ms: list[float] | np.ndarray) -> dict[str, Any] | None:
+    """Compute latency percentiles and real-time throughput checks (10 Hz / 100 Hz)."""
+    arr = np.asarray(latencies_ms, dtype=np.float64)
+    if arr.size == 0:
+        return None
+    p50, p95, p99 = np.percentile(arr, [50, 95, 99])
+    mean_ms = float(arr.mean())
+    max_hz = 1000.0 / max(mean_ms, 1e-9)
+    return {
+        "count": int(arr.size),
+        "mean_ms": round(mean_ms, 3),
+        "p50_ms": round(float(p50), 3),
+        "p95_ms": round(float(p95), 3),
+        "p99_ms": round(float(p99), 3),
+        "max_hz": round(max_hz, 1),
+        "ok_10hz": bool(p99 < 100.0),
+        "ok_100hz": bool(p99 < 10.0),
     }

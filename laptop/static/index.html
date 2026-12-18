@@ -1,0 +1,1395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PitWall-Edge // Live Telemetry &amp; Anomaly Command</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --panel: #121722;
+      --panel-2: #171e2c;
+      --border: #232d40;
+      --text: #e6edf7;
+      --muted: #8492a6;
+      --red: #e10600;
+      --red-soft: rgba(225, 6, 0, 0.16);
+      --green: #10b981;
+      --green-soft: rgba(16, 185, 129, 0.14);
+      --amber: #f59e0b;
+      --cyan: #38bdf8;
+      --purple: #a78bfa;
+      --orange: #fb923c;
+      --mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace;
+      --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      min-height: 100vh;
+      line-height: 1.4;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 14px 22px;
+      background: linear-gradient(90deg, #101520 0%, #141a28 100%);
+      border-bottom: 2px solid var(--red);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-mark {
+      width: 10px;
+      height: 28px;
+      background: var(--red);
+      border-radius: 2px;
+      box-shadow: 0 0 12px rgba(225, 6, 0, 0.6);
+    }
+
+    .brand h1 {
+      font-size: 1.05rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      font-weight: 800;
+    }
+
+    .brand span {
+      font-size: 0.72rem;
+      color: var(--muted);
+      font-family: var(--mono);
+      display: block;
+      margin-top: 1px;
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+
+    .dot.ok { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .dot.warn { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+    .dot.err { background: var(--red); box-shadow: 0 0 8px var(--red); animation: pulse 1s infinite; }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(1.25); }
+    }
+
+    .btn {
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      padding: 6px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .btn:hover { border-color: var(--cyan); color: #fff; }
+    .btn.primary { background: var(--red); border-color: var(--red); color: #fff; font-weight: 700; }
+    .btn.primary:hover { filter: brightness(1.12); }
+    .btn.stop { background: #2c1518; border-color: var(--red); color: #ff8080; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    select.ctrl {
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+    }
+
+    main {
+      max-width: 1520px;
+      margin: 0 auto;
+      padding: 18px 22px 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    @media (max-width: 1180px) { .kpi-grid { grid-template-columns: repeat(3, 1fr); } }
+    @media (max-width: 680px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+
+    .kpi {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .kpi.alert-active {
+      border-color: var(--red);
+      background: linear-gradient(180deg, rgba(225, 6, 0, 0.16), var(--panel));
+      box-shadow: 0 0 18px rgba(225, 6, 0, 0.22);
+    }
+
+    .kpi.nominal { border-color: rgba(16, 185, 129, 0.35); }
+
+    .kpi-label {
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      color: var(--muted);
+      font-family: var(--mono);
+    }
+
+    .kpi-val {
+      font-size: 1.35rem;
+      font-weight: 800;
+      font-family: var(--mono);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .kpi-sub {
+      font-size: 0.72rem;
+      color: var(--muted);
+      font-family: var(--mono);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1.65fr 1fr;
+      gap: 16px;
+    }
+
+    @media (max-width: 1080px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .card-title {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--text);
+      font-family: var(--mono);
+    }
+
+    .card-meta {
+      font-size: 0.72rem;
+      color: var(--muted);
+      font-family: var(--mono);
+    }
+
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    @media (max-width: 820px) { .telemetry-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 520px) { .telemetry-grid { grid-template-columns: 1fr; } }
+
+    .ch-card {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      transition: border-color 0.2s ease;
+    }
+
+    .ch-card.hot {
+      border-color: var(--red);
+      box-shadow: inset 0 0 0 1px rgba(225, 6, 0, 0.35);
+    }
+
+    .ch-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+
+    .ch-name {
+      font-size: 0.72rem;
+      font-family: var(--mono);
+      text-transform: uppercase;
+      color: var(--muted);
+      letter-spacing: 0.06em;
+    }
+
+    .ch-val {
+      font-size: 1.05rem;
+      font-weight: 700;
+      font-family: var(--mono);
+    }
+
+    canvas.spark { width: 100%; height: 64px; display: block; }
+    canvas.score-chart { width: 100%; height: 170px; display: block; }
+
+    .pred-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    @media (max-width: 720px) { .pred-grid { grid-template-columns: 1fr; } }
+
+    .pred-box {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    canvas.pred-chart { width: 100%; height: 130px; display: block; }
+
+    .legend {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      color: var(--muted);
+    }
+
+    .legend-dot {
+      display: inline-block;
+      width: 10px;
+      height: 3px;
+      border-radius: 2px;
+      margin-right: 4px;
+      vertical-align: middle;
+    }
+
+    .ratio-bars {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 8px;
+    }
+
+    @media (max-width: 680px) { .ratio-bars { grid-template-columns: repeat(3, 1fr); } }
+
+    .ratio-item {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px;
+      font-family: var(--mono);
+      font-size: 0.7rem;
+    }
+
+    .ratio-bar-track {
+      height: 6px;
+      background: #0b0e14;
+      border-radius: 4px;
+      margin-top: 6px;
+      overflow: hidden;
+    }
+
+    .ratio-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--cyan);
+      transition: width 0.12s ease;
+    }
+
+    .alert-feed {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 290px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .diag-feed {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 360px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .diag-card {
+      background: var(--panel-2);
+      border-left: 3px solid var(--red);
+      border-radius: 6px;
+      padding: 10px 12px;
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .diag-card.transient { border-left-color: var(--green); }
+
+    .diag-summary {
+      font-family: var(--sans);
+      font-size: 0.8rem;
+      color: var(--text);
+      line-height: 1.38;
+    }
+
+    .diag-action {
+      background: rgba(56, 189, 248, 0.08);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: 5px;
+      padding: 6px 8px;
+      font-family: var(--sans);
+      font-size: 0.76rem;
+      color: #bae6fd;
+    }
+
+    .alert-row {
+      background: var(--panel-2);
+      border-left: 3px solid var(--red);
+      border-radius: 6px;
+      padding: 9px 11px;
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .alert-row-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-size: 0.68rem;
+      font-weight: 700;
+      font-family: var(--mono);
+    }
+
+    .badge.red { background: var(--red-soft); color: #ff6b6b; border: 1px solid rgba(225,6,0,0.4); }
+    .badge.green { background: var(--green-soft); color: var(--green); border: 1px solid rgba(16,185,129,0.35); }
+    .badge.amber { background: rgba(245,158,11,0.14); color: var(--amber); border: 1px solid rgba(245,158,11,0.35); }
+
+    .empty-state {
+      text-align: center;
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      padding: 28px 12px;
+      border: 1px dashed var(--border);
+      border-radius: 8px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--mono);
+      font-size: 0.76rem;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    th {
+      color: var(--muted);
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    tr:hover td { background: rgba(255, 255, 255, 0.02); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-mark"></div>
+      <div>
+        <h1>PitWall-Edge</h1>
+        <span id="subtitle">F1 Real-Time Telemetry &amp; Pi Anomaly Watchdog</span>
+      </div>
+    </div>
+
+    <div class="header-right">
+      <div class="pill" title="MQTT / Inference Source">
+        <span id="connDot" class="dot"></span>
+        <span id="connLabel">CONNECTING...</span>
+      </div>
+
+      <select id="simHz" class="ctrl" title="Simulation playback speed">
+        <option value="10">10 Hz (Real-time)</option>
+        <option value="25" selected>25 Hz (2.5x)</option>
+        <option value="50">50 Hz (5x)</option>
+        <option value="100">100 Hz (Stress)</option>
+      </select>
+
+      <select id="simTarget" class="ctrl" title="Where inference runs">
+        <option value="mqtt">Stream to Pi (MQTT)</option>
+        <option value="local">Local ONNX Demo</option>
+      </select>
+
+      <button id="btnStartSim" class="btn primary">Start Stint</button>
+      <button id="btnStopSim" class="btn stop" disabled>Stop</button>
+      <button id="btnBench" class="btn" title="Compute PR-AUC, F1, TTD, and latency for current run">Benchmark</button>
+      <button id="btnReport" class="btn" title="Download final test report (.md)">Download Report</button>
+      <button id="btnClear" class="btn">Clear</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- KPI Strip -->
+    <section class="kpi-grid">
+      <div id="kpiStatus" class="kpi nominal">
+        <div class="kpi-label">System Status</div>
+        <div id="valStatus" class="kpi-val" style="color: var(--green);">STANDBY</div>
+        <div id="subStatus" class="kpi-sub">Waiting for telemetry</div>
+      </div>
+
+      <div class="kpi">
+        <div class="kpi-label">Active Scenario</div>
+        <div id="valScenario" class="kpi-val" style="font-size: 0.95rem;">—</div>
+        <div id="subScenario" class="kpi-sub">Drv — | Lap — | t=0.0s</div>
+      </div>
+
+      <div class="kpi">
+        <div class="kpi-label">Frames Streamed</div>
+        <div id="valFrames" class="kpi-val">0</div>
+        <div id="subFrames" class="kpi-sub">0.0 Hz live rate</div>
+      </div>
+
+      <div class="kpi">
+        <div class="kpi-label">Pi Alerts</div>
+        <div id="valAlerts" class="kpi-val" style="color: var(--amber);">0</div>
+        <div id="subAlerts" class="kpi-sub">Top ch: —</div>
+      </div>
+
+      <div class="kpi">
+        <div class="kpi-label">Anomaly Score</div>
+        <div id="valScore" class="kpi-val">0.00</div>
+        <div id="subScore" class="kpi-sub">Threshold: —</div>
+      </div>
+
+      <div class="kpi">
+        <div class="kpi-label">Pi Inference</div>
+        <div id="valInfer" class="kpi-val">— ms</div>
+        <div id="subInfer" class="kpi-sub">Mean: — ms</div>
+      </div>
+    </section>
+
+    <!-- Main 2-Column Grid -->
+    <section class="grid-2">
+      <div style="display: flex; flex-direction: column; gap: 16px;">
+        <!-- 6-Channel Live Telemetry -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Live Car Telemetry (6 Channels)</div>
+            <div id="telemetryMeta" class="card-meta">Window: last 80 samples</div>
+          </div>
+          <div class="telemetry-grid">
+            <div class="ch-card" id="card-speed">
+              <div class="ch-top"><span class="ch-name">Speed</span><span class="ch-val" id="v-speed">—</span></div>
+              <canvas class="spark" id="c-speed"></canvas>
+            </div>
+            <div class="ch-card" id="card-rpm">
+              <div class="ch-top"><span class="ch-name">RPM</span><span class="ch-val" id="v-rpm">—</span></div>
+              <canvas class="spark" id="c-rpm"></canvas>
+            </div>
+            <div class="ch-card" id="card-throttle">
+              <div class="ch-top"><span class="ch-name">Throttle</span><span class="ch-val" id="v-throttle">—</span></div>
+              <canvas class="spark" id="c-throttle"></canvas>
+            </div>
+            <div class="ch-card" id="card-n_gear">
+              <div class="ch-top"><span class="ch-name">Gear</span><span class="ch-val" id="v-n_gear">—</span></div>
+              <canvas class="spark" id="c-n_gear"></canvas>
+            </div>
+            <div class="ch-card" id="card-brake">
+              <div class="ch-top"><span class="ch-name">Brake</span><span class="ch-val" id="v-brake">—</span></div>
+              <canvas class="spark" id="c-brake"></canvas>
+            </div>
+            <div class="ch-card" id="card-brake_temp_c">
+              <div class="ch-top"><span class="ch-name">Brake Temp</span><span class="ch-val" id="v-brake_temp_c">—</span></div>
+              <canvas class="spark" id="c-brake_temp_c"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Anomaly Score Timeline + Per-Channel Ratios -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Pi Anomaly Score vs Threshold</div>
+            <div id="scoreMeta" class="card-meta">Normalized max channel error</div>
+          </div>
+          <canvas class="score-chart" id="scoreChart"></canvas>
+          <div class="ratio-bars" id="ratioBars"></div>
+        </div>
+
+        <!-- Live Model Prediction & Reconstruction -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Model Prediction &amp; Reconstruction</div>
+            <div id="predMeta" class="card-meta">Live binary prediction &amp; X vs X_hat</div>
+          </div>
+          <div class="pred-grid">
+            <div class="pred-box">
+              <div class="ch-top">
+                <span class="ch-name">Anomaly Prediction (0 / 1)</span>
+                <span id="predBadge" class="badge green">NORMAL (0)</span>
+              </div>
+              <canvas class="pred-chart" id="predChart"></canvas>
+              <div class="legend">
+                <span><i class="legend-dot" style="background: var(--green);"></i>0 Normal</span>
+                <span><i class="legend-dot" style="background: var(--red);"></i>1 Anomaly</span>
+                <span id="predRate" style="margin-left:auto;">Rate: 0.0%</span>
+              </div>
+            </div>
+
+            <div class="pred-box">
+              <div class="ch-top">
+                <span class="ch-name">Actual vs Predicted (Scaled)</span>
+                <span id="reconChannel" class="card-meta">ch: —</span>
+              </div>
+              <canvas class="pred-chart" id="reconChart"></canvas>
+              <div class="legend">
+                <span><i class="legend-dot" style="background: var(--cyan);"></i>Actual X</span>
+                <span><i class="legend-dot" style="background: var(--orange);"></i>Predicted X_hat</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Column: LLM Diagnostician + Live Pi Alerts -->
+      <div style="display: flex; flex-direction: column; gap: 16px;">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Live LLM Pit-Wall Diagnostician</div>
+            <div id="diagCount" class="card-meta">0 diagnoses</div>
+          </div>
+          <div class="diag-feed" id="diagFeed">
+            <div class="empty-state">
+              Waiting for LLM diagnoses on <b>pitwall/diagnoses</b>.<br />
+              Run <code>laptop/llm_node.py</code> alongside the Pi.
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Live Pi Alert Feed</div>
+            <div id="feedCount" class="card-meta">0 alerts</div>
+          </div>
+          <div class="alert-feed" id="alertFeed">
+            <div class="empty-state">
+              No alerts received yet.<br />
+              Stream telemetry to the Pi or click <b>Start Stint</b>.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Scenario Scorecard Table -->
+    <section class="card">
+      <div class="card-header">
+        <div class="card-title">Scenario Scorecard</div>
+        <div class="card-meta">Tracks every streamed scenario &amp; Pi alerts</div>
+      </div>
+      <div style="overflow-x: auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Scenario ID</th>
+              <th>Driver / Lap</th>
+              <th>Frames</th>
+              <th>Alerts</th>
+              <th>Peak Score</th>
+              <th>Top Channel</th>
+              <th>Mean Infer</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="scenarioBody">
+            <tr>
+              <td colspan="8" style="text-align: center; color: var(--muted); padding: 18px;">
+                No scenarios recorded yet.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Post-Run Benchmark Scorecard -->
+    <section class="card" id="benchCard">
+      <div class="card-header">
+        <div class="card-title">Test Run Benchmark Scorecard (metrics.py)</div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <div id="benchMeta" class="card-meta">Auto-populates when a test run finishes</div>
+          <a href="/api/report?format=md" class="btn" style="text-decoration:none;padding:4px 9px;">.MD</a>
+          <a href="/api/report?format=json" class="btn" style="text-decoration:none;padding:4px 9px;">.JSON</a>
+        </div>
+      </div>
+      <div id="benchContent" class="empty-state">
+        Run a stint (or click <b>Benchmark</b> after streaming) to compute PR-AUC, F1, P/R, per-fault TTD, and edge latency percentiles.
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const CHANNELS = [
+      { key: "speed", unit: " km/h", color: "#38bdf8", decimals: 0 },
+      { key: "rpm", unit: "", color: "#a78bfa", decimals: 0 },
+      { key: "throttle", unit: "%", color: "#10b981", decimals: 0 },
+      { key: "n_gear", unit: "", color: "#f59e0b", decimals: 0 },
+      { key: "brake", unit: "", color: "#e10600", decimals: 0 },
+      { key: "brake_temp_c", unit: " °C", color: "#fb923c", decimals: 1 },
+    ];
+
+    const MAX_POINTS = 80;
+    const buffers = Object.fromEntries(CHANNELS.map(c => [c.key, []]));
+    const scoreHistory = [];
+    const predHistory = [];
+    const actualHistory = [];
+    const expectedHistory = [];
+    let thresholdVal = null;
+    let totalFrames = 0;
+    let totalAlerts = 0;
+    let totalDiagnoses = 0;
+    let inferList = [];
+    let latestTopChannel = null;
+    let alertFlashUntil = 0;
+    let frameTimestamps = [];
+    let dirty = true;
+
+    const ratioBarsEl = document.getElementById("ratioBars");
+    CHANNELS.forEach(c => {
+      const div = document.createElement("div");
+      div.className = "ratio-item";
+      div.innerHTML = `
+        <div style="display:flex;justify-content:space-between;">
+          <span style="color:var(--muted)">${c.key}</span>
+          <span id="rv-${c.key}">0.0</span>
+        </div>
+        <div class="ratio-bar-track"><div class="ratio-bar-fill" id="rb-${c.key}"></div></div>
+      `;
+      ratioBarsEl.appendChild(div);
+    });
+
+    function drawSpark(canvas, data, color) {
+      const dpr = window.devicePixelRatio || 1;
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      if (w === 0 || h === 0) return;
+      if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+      }
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+
+      if (data.length < 2) return;
+      let min = Math.min(...data);
+      let max = Math.max(...data);
+      if (max - min < 1e-6) { min -= 1; max += 1; }
+      const pad = 4;
+
+      ctx.beginPath();
+      for (let i = 0; i < data.length; i++) {
+        const x = (i / (MAX_POINTS - 1)) * w;
+        const y = h - pad - ((data[i] - min) / (max - min)) * (h - 2 * pad);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.lineTo(((data.length - 1) / (MAX_POINTS - 1)) * w, h);
+      ctx.lineTo(0, h);
+      ctx.closePath();
+      ctx.fillStyle = color + "22";
+      ctx.fill();
+    }
+
+    function drawScoreChart() {
+      const canvas = document.getElementById("scoreChart");
+      const dpr = window.devicePixelRatio || 1;
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      if (w === 0 || h === 0) return;
+      if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+      }
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+
+      ctx.strokeStyle = "#1f293b";
+      ctx.lineWidth = 1;
+      for (let i = 1; i <= 3; i++) {
+        const y = (h / 4) * i;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      }
+
+      const maxScore = Math.max(
+        thresholdVal ? thresholdVal * 1.5 : 3.0,
+        ...scoreHistory,
+        1.0
+      );
+      const pad = 10;
+
+      if (thresholdVal !== null) {
+        const ty = h - pad - (thresholdVal / maxScore) * (h - 2 * pad);
+        ctx.save();
+        ctx.setLineDash([6, 4]);
+        ctx.strokeStyle = "#e10600";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(0, ty);
+        ctx.lineTo(w, ty);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.fillStyle = "#ff6b6b";
+        ctx.font = "11px monospace";
+        ctx.fillText(`THRESH ${thresholdVal.toFixed(2)}`, 8, Math.max(12, ty - 5));
+      }
+
+      if (scoreHistory.length < 2) return;
+      ctx.beginPath();
+      for (let i = 0; i < scoreHistory.length; i++) {
+        const x = (i / (MAX_POINTS - 1)) * w;
+        const y = h - pad - (Math.min(scoreHistory[i], maxScore) / maxScore) * (h - 2 * pad);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      for (let i = 0; i < scoreHistory.length; i++) {
+        if (thresholdVal !== null && scoreHistory[i] >= thresholdVal) {
+          const x = (i / (MAX_POINTS - 1)) * w;
+          const y = h - pad - (Math.min(scoreHistory[i], maxScore) / maxScore) * (h - 2 * pad);
+          ctx.fillStyle = "#e10600";
+          ctx.beginPath();
+          ctx.arc(x, y, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    function drawPredChart() {
+      const canvas = document.getElementById("predChart");
+      const dpr = window.devicePixelRatio || 1;
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      if (w === 0 || h === 0) return;
+      if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+      }
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+
+      const yHigh = 18;
+      const yLow = h - 18;
+
+      ctx.strokeStyle = "#1f293b";
+      ctx.lineWidth = 1;
+      [yHigh, yLow].forEach(y => {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      });
+
+      ctx.fillStyle = "#8492a6";
+      ctx.font = "10px monospace";
+      ctx.fillText("1", 4, yHigh - 4);
+      ctx.fillText("0", 4, yLow + 12);
+
+      if (predHistory.length === 0) return;
+      const stepW = w / Math.max(MAX_POINTS - 1, 1);
+
+      for (let i = 0; i < predHistory.length; i++) {
+        if (predHistory[i] === 1) {
+          const x = i * stepW;
+          ctx.fillStyle = "rgba(225, 6, 0, 0.24)";
+          ctx.fillRect(x, yHigh, Math.max(stepW, 2), yLow - yHigh);
+        }
+      }
+
+      ctx.beginPath();
+      for (let i = 0; i < predHistory.length; i++) {
+        const x = i * stepW;
+        const y = predHistory[i] === 1 ? yHigh : yLow;
+        if (i === 0) {
+          ctx.moveTo(x, y);
+        } else {
+          const prevY = predHistory[i - 1] === 1 ? yHigh : yLow;
+          ctx.lineTo(x, prevY);
+          ctx.lineTo(x, y);
+        }
+      }
+      const lastPred = predHistory[predHistory.length - 1];
+      ctx.strokeStyle = lastPred === 1 ? "#e10600" : "#10b981";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      const rate = (predHistory.reduce((a, b) => a + b, 0) / predHistory.length) * 100;
+      document.getElementById("predRate").textContent = `Rate: ${rate.toFixed(1)}%`;
+      const badge = document.getElementById("predBadge");
+      if (lastPred === 1) {
+        badge.className = "badge red";
+        badge.textContent = "ANOMALY (1)";
+      } else {
+        badge.className = "badge green";
+        badge.textContent = "NORMAL (0)";
+      }
+    }
+
+    function drawReconChart() {
+      const canvas = document.getElementById("reconChart");
+      const dpr = window.devicePixelRatio || 1;
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      if (w === 0 || h === 0) return;
+      if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+      }
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+
+      ctx.strokeStyle = "#1f293b";
+      ctx.lineWidth = 1;
+      for (let i = 1; i <= 2; i++) {
+        const y = (h / 3) * i;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      }
+
+      if (actualHistory.length < 2) {
+        ctx.fillStyle = "#8492a6";
+        ctx.font = "11px monospace";
+        ctx.fillText("Waiting for model predictions...", 10, h / 2);
+        return;
+      }
+
+      const allVals = actualHistory.concat(expectedHistory);
+      let min = Math.min(...allVals);
+      let max = Math.max(...allVals);
+      if (max - min < 1e-4) { min -= 1; max += 1; }
+      const pad = 10;
+
+      const toY = v => h - pad - ((v - min) / (max - min)) * (h - 2 * pad);
+      const toX = i => (i / Math.max(actualHistory.length - 1, 1)) * w;
+
+      ctx.beginPath();
+      for (let i = 0; i < actualHistory.length; i++) {
+        const x = toX(i), y = toY(actualHistory[i]);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.save();
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      for (let i = 0; i < expectedHistory.length; i++) {
+        const x = toX(i), y = toY(expectedHistory[i]);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = "#fb923c";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function renderLoop() {
+      if (dirty) {
+        CHANNELS.forEach(c => {
+          const canvas = document.getElementById(`c-${c.key}`);
+          drawSpark(canvas, buffers[c.key], c.color);
+        });
+        drawScoreChart();
+        drawPredChart();
+        drawReconChart();
+        dirty = false;
+      }
+
+      const now = Date.now();
+      const kpiStatus = document.getElementById("kpiStatus");
+      const valStatus = document.getElementById("valStatus");
+      if (now < alertFlashUntil) {
+        kpiStatus.className = "kpi alert-active";
+        valStatus.textContent = "ANOMALY";
+        valStatus.style.color = "#ff5c5c";
+      } else if (totalFrames > 0) {
+        kpiStatus.className = "kpi nominal";
+        valStatus.textContent = "NOMINAL";
+        valStatus.style.color = "var(--green)";
+      }
+
+      requestAnimationFrame(renderLoop);
+    }
+    requestAnimationFrame(renderLoop);
+
+    function updateChannelRatios(ratios, topCh) {
+      if (!ratios) return;
+      const maxRef = Math.max(thresholdVal || 2.5, ...Object.values(ratios), 1);
+      CHANNELS.forEach(c => {
+        const val = ratios[c.key] ?? 0;
+        document.getElementById(`rv-${c.key}`).textContent = val.toFixed(2);
+        const pct = Math.min(100, (val / maxRef) * 100);
+        const fill = document.getElementById(`rb-${c.key}`);
+        fill.style.width = `${pct}%`;
+        fill.style.background = (thresholdVal && val >= thresholdVal) ? "var(--red)" : c.color;
+        document.getElementById(`card-${c.key}`).classList.toggle("hot", c.key === topCh && thresholdVal && val >= thresholdVal);
+      });
+    }
+
+    function prependDiagnosis(rec) {
+      totalDiagnoses++;
+      document.getElementById("diagCount").textContent = `${totalDiagnoses} diagnoses`;
+      const feed = document.getElementById("diagFeed");
+      if (feed.querySelector(".empty-state")) feed.innerHTML = "";
+
+      const d = rec.diagnosis || {};
+      const isFault = !!d.is_true_fault;
+      const badge = isFault
+        ? `<span class="badge red">FAULT · ${(d.diagnosis || "unknown").toUpperCase()}</span>`
+        : `<span class="badge green">TRANSIENT · ${(d.diagnosis || "normal").toUpperCase()}</span>`;
+      const conf = d.confidence ? `<span class="badge amber">${d.confidence}</span>` : "";
+
+      const card = document.createElement("div");
+      card.className = "diag-card" + (isFault ? "" : " transient");
+      card.innerHTML = `
+        <div class="alert-row-top">
+          ${badge}
+          <span style="display:flex;gap:6px;align-items:center;">${conf}<span style="color:var(--muted);">${rec.llm_ms ?? "—"} ms</span></span>
+        </div>
+        <div style="color:var(--muted);font-size:0.7rem;">
+          <b>${rec.scenario_id || "live"}</b> @ t=${rec.timestamp_s ?? "—"}s · sensor: <b>${d.affected_sensor || "—"}</b>
+        </div>
+        <div class="diag-summary">${d.summary || "No summary provided."}</div>
+        <div class="diag-action"><b>Action:</b> ${d.recommended_action || "Monitor telemetry."}</div>
+      `;
+      feed.prepend(card);
+      while (feed.children.length > 40) feed.removeChild(feed.lastChild);
+    }
+
+    function prependAlert(a) {
+      const feed = document.getElementById("alertFeed");
+      if (feed.querySelector(".empty-state")) feed.innerHTML = "";
+
+      const row = document.createElement("div");
+      row.className = "alert-row";
+      const ratiosStr = a.channel_ratios
+        ? Object.entries(a.channel_ratios)
+            .sort((x, y) => y[1] - x[1])
+            .slice(0, 3)
+            .map(([k, v]) => `${k}:${v}`)
+            .join(" | ")
+        : "";
+      row.innerHTML = `
+        <div class="alert-row-top">
+          <span><b>${a.scenario_id || "live"}</b> @ t=${a.timestamp_s ?? "—"}s</span>
+          <span class="badge red">${a.top_channel || "?"} • ${a.score}</span>
+        </div>
+        <div style="color:var(--muted);display:flex;justify-content:space-between;gap:6px;">
+          <span>${ratiosStr}</span>
+          <span>${a.infer_ms ?? "—"} ms</span>
+        </div>
+      `;
+      feed.prepend(row);
+      while (feed.children.length > 60) feed.removeChild(feed.lastChild);
+    }
+
+    function renderBenchmark(bench) {
+      const box = document.getElementById("benchContent");
+      const meta = document.getElementById("benchMeta");
+      if (!bench || !bench.metrics) {
+        meta.textContent = "Auto-populates when a test run finishes";
+        box.className = "empty-state";
+        box.innerHTML = "Run a stint (or click <b>Benchmark</b> after streaming) to compute PR-AUC, F1, P/R, per-fault TTD, and edge latency percentiles.";
+        return;
+      }
+
+      const m = bench.metrics;
+      const lat = bench.latency;
+      meta.textContent = `${m.windows.toLocaleString()} scored windows · threshold=${bench.threshold}`;
+      box.className = "";
+
+      const faultRows = Object.entries(m.per_fault || {}).map(([ftype, info]) => `
+        <tr>
+          <td><b>${ftype}</b></td>
+          <td><span class="badge green">${info.detected}</span></td>
+          <td>${info.mean_ttd_s !== null ? info.mean_ttd_s.toFixed(2) + " s" : "N/A"}</td>
+        </tr>
+      `).join("");
+
+      const latHtml = lat ? `
+        <div class="kpi-grid" style="margin-top:10px;">
+          <div class="kpi"><div class="kpi-label">Mean Latency</div><div class="kpi-val">${lat.mean_ms.toFixed(2)} ms</div><div class="kpi-sub">${lat.max_hz.toFixed(0)} Hz max</div></div>
+          <div class="kpi"><div class="kpi-label">p50 Latency</div><div class="kpi-val">${lat.p50_ms.toFixed(2)} ms</div><div class="kpi-sub">${lat.count} frames</div></div>
+          <div class="kpi"><div class="kpi-label">p95 Latency</div><div class="kpi-val">${lat.p95_ms.toFixed(2)} ms</div><div class="kpi-sub">tail latency</div></div>
+          <div class="kpi"><div class="kpi-label">p99 Latency</div><div class="kpi-val">${lat.p99_ms.toFixed(2)} ms</div><div class="kpi-sub">worst 1%</div></div>
+          <div class="kpi"><div class="kpi-label">10 Hz Real-Time</div><div class="kpi-val"><span class="badge ${lat.ok_10hz ? "green" : "red"}">${lat.ok_10hz ? "PASS (<100ms)" : "FAIL"}</span></div></div>
+          <div class="kpi"><div class="kpi-label">100 Hz Stress</div><div class="kpi-val"><span class="badge ${lat.ok_100hz ? "green" : "red"}">${lat.ok_100hz ? "PASS (<10ms)" : "FAIL"}</span></div></div>
+        </div>
+      ` : "";
+
+      box.innerHTML = `
+        <div class="kpi-grid">
+          <div class="kpi nominal"><div class="kpi-label">PR-AUC</div><div class="kpi-val" style="color:var(--cyan);">${m.pr_auc !== null ? m.pr_auc.toFixed(4) : "—"}</div><div class="kpi-sub">Precision-Recall AUC</div></div>
+          <div class="kpi nominal"><div class="kpi-label">F1 Score</div><div class="kpi-val" style="color:var(--green);">${m.f1.toFixed(4)}</div><div class="kpi-sub">Gated predictions</div></div>
+          <div class="kpi"><div class="kpi-label">Precision</div><div class="kpi-val">${(m.precision * 100).toFixed(1)}%</div><div class="kpi-sub">TP=${m.tp} · FP=${m.fp}</div></div>
+          <div class="kpi"><div class="kpi-label">Recall</div><div class="kpi-val">${(m.recall * 100).toFixed(1)}%</div><div class="kpi-sub">TP=${m.tp} · FN=${m.fn}</div></div>
+          <div class="kpi"><div class="kpi-label">Clean FP Rate</div><div class="kpi-val">${(m.clean_fp_rate * 100).toFixed(2)}%</div><div class="kpi-sub">On fault-free laps</div></div>
+          <div class="kpi"><div class="kpi-label">Windows Graded</div><div class="kpi-val">${m.windows.toLocaleString()}</div><div class="kpi-sub">vs ground truth</div></div>
+        </div>
+        ${latHtml}
+        ${faultRows ? `
+          <div style="margin-top:12px;overflow-x:auto;">
+            <table>
+              <thead><tr><th>Fault Type</th><th>Events Detected</th><th>Mean Time-to-Detect (TTD)</th></tr></thead>
+              <tbody>${faultRows}</tbody>
+            </table>
+          </div>
+        ` : ""}
+      `;
+    }
+
+    function renderScenarios(scenarios) {
+      const tbody = document.getElementById("scenarioBody");
+      if (!scenarios || scenarios.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:18px;">No scenarios recorded yet.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = scenarios.slice().reverse().map(s => {
+        const badge = s.alerts > 0
+          ? `<span class="badge red">ALERT (${s.alerts})</span>`
+          : `<span class="badge green">CLEAN</span>`;
+        return `
+          <tr>
+            <td>${s.scenario_id}</td>
+            <td>#${s.driver_number ?? "—"} / L${s.lap_number ?? "—"}</td>
+            <td>${s.frames}</td>
+            <td>${s.alerts}</td>
+            <td>${s.peak_score ? s.peak_score.toFixed(2) : "—"}</td>
+            <td>${s.top_channel || "—"}</td>
+            <td>${s.mean_infer_ms !== null ? s.mean_infer_ms.toFixed(2) + " ms" : "—"}</td>
+            <td>${badge}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function updateStatusPill(status) {
+      const dot = document.getElementById("connDot");
+      const label = document.getElementById("connLabel");
+      if (status.sim_running) {
+        dot.className = "dot ok";
+        label.textContent = status.sim_target === "local" ? "LOCAL ONNX STINT" : `MQTT -> ${status.broker}`;
+      } else if (status.mqtt_connected) {
+        dot.className = "dot ok";
+        label.textContent = `MQTT ${status.broker}:${status.port}`;
+      } else {
+        dot.className = "dot warn";
+        label.textContent = "MQTT OFFLINE (DEMO READY)";
+      }
+      document.getElementById("btnStartSim").disabled = !!status.sim_running;
+      document.getElementById("btnStopSim").disabled = !status.sim_running;
+    }
+
+    function handleTelemetry(frame) {
+      totalFrames++;
+      const now = performance.now();
+      frameTimestamps.push(now);
+      while (frameTimestamps.length > 0 && now - frameTimestamps[0] > 1000) frameTimestamps.shift();
+
+      document.getElementById("valFrames").textContent = totalFrames.toLocaleString();
+      document.getElementById("subFrames").textContent = `${frameTimestamps.length.toFixed(1)} Hz live rate`;
+
+      document.getElementById("valScenario").textContent = frame.scenario_id || "live_stream";
+      document.getElementById("subScenario").textContent =
+        `Drv #${frame.driver_number ?? "—"} | Lap ${frame.lap_number ?? "—"} | t=${(frame.time_s ?? 0).toFixed(1)}s`;
+      document.getElementById("subStatus").textContent = "Receiving live frames";
+
+      CHANNELS.forEach(c => {
+        if (frame[c.key] !== undefined && frame[c.key] !== null) {
+          const v = Number(frame[c.key]);
+          const buf = buffers[c.key];
+          buf.push(v);
+          if (buf.length > MAX_POINTS) buf.shift();
+          document.getElementById(`v-${c.key}`).textContent = v.toFixed(c.decimals) + c.unit;
+        }
+      });
+
+      if (frame._score !== undefined) {
+        if (frame._threshold !== undefined) thresholdVal = Number(frame._threshold);
+        scoreHistory.push(Number(frame._score));
+        if (scoreHistory.length > MAX_POINTS) scoreHistory.shift();
+        predHistory.push(frame._is_anomaly ? 1 : 0);
+        if (predHistory.length > MAX_POINTS) predHistory.shift();
+        if (frame._actual_scaled !== undefined && frame._expected_scaled !== undefined) {
+          actualHistory.push(Number(frame._actual_scaled));
+          expectedHistory.push(Number(frame._expected_scaled));
+          if (actualHistory.length > MAX_POINTS) actualHistory.shift();
+          if (expectedHistory.length > MAX_POINTS) expectedHistory.shift();
+          document.getElementById("reconChannel").textContent = `ch: ${frame._top_channel || "—"}`;
+        }
+        document.getElementById("valScore").textContent = Number(frame._score).toFixed(2);
+        if (thresholdVal !== null) {
+          document.getElementById("subScore").textContent = `Threshold: ${thresholdVal.toFixed(2)}`;
+        }
+        if (frame._channel_ratios) updateChannelRatios(frame._channel_ratios, frame._top_channel);
+      } else {
+        scoreHistory.push(0);
+        if (scoreHistory.length > MAX_POINTS) scoreHistory.shift();
+        predHistory.push(0);
+        if (predHistory.length > MAX_POINTS) predHistory.shift();
+      }
+      dirty = true;
+    }
+
+    function handlePrediction(p) {
+      if (p.threshold !== undefined) thresholdVal = Number(p.threshold);
+      if (p.score !== undefined) {
+        if (scoreHistory.length > 0) scoreHistory[scoreHistory.length - 1] = Number(p.score);
+        else scoreHistory.push(Number(p.score));
+        document.getElementById("valScore").textContent = Number(p.score).toFixed(2);
+      }
+      if (thresholdVal !== null) {
+        document.getElementById("subScore").textContent = `Threshold: ${thresholdVal.toFixed(2)}`;
+      }
+      const isAnom = p.is_anomaly ? 1 : 0;
+      if (predHistory.length > 0) predHistory[predHistory.length - 1] = isAnom;
+      else predHistory.push(isAnom);
+
+      if (p.actual_scaled !== undefined && p.expected_scaled !== undefined) {
+        actualHistory.push(Number(p.actual_scaled));
+        expectedHistory.push(Number(p.expected_scaled));
+        if (actualHistory.length > MAX_POINTS) actualHistory.shift();
+        if (expectedHistory.length > MAX_POINTS) expectedHistory.shift();
+        document.getElementById("reconChannel").textContent = `ch: ${p.top_channel || "—"}`;
+      }
+      if (p.infer_ms !== undefined && p.infer_ms !== null) {
+        inferList.push(Number(p.infer_ms));
+        if (inferList.length > 500) inferList.shift();
+        const mean = inferList.reduce((x, y) => x + y, 0) / inferList.length;
+        document.getElementById("valInfer").textContent = `${Number(p.infer_ms).toFixed(2)} ms`;
+        document.getElementById("subInfer").textContent = `Mean: ${mean.toFixed(2)} ms`;
+      }
+      if (p.channel_ratios) updateChannelRatios(p.channel_ratios, p.top_channel);
+      dirty = true;
+    }
+
+    function handleAlert(a) {
+      totalAlerts++;
+      alertFlashUntil = Date.now() + 1800;
+      if (a.threshold !== undefined) thresholdVal = Number(a.threshold);
+      if (a.score !== undefined) {
+        if (scoreHistory.length > 0) scoreHistory[scoreHistory.length - 1] = Number(a.score);
+        else scoreHistory.push(Number(a.score));
+        document.getElementById("valScore").textContent = Number(a.score).toFixed(2);
+      }
+      if (predHistory.length > 0) predHistory[predHistory.length - 1] = 1;
+      else predHistory.push(1);
+      if (a.actual_scaled !== undefined && a.expected_scaled !== undefined) {
+        actualHistory.push(Number(a.actual_scaled));
+        expectedHistory.push(Number(a.expected_scaled));
+        if (actualHistory.length > MAX_POINTS) actualHistory.shift();
+        if (expectedHistory.length > MAX_POINTS) expectedHistory.shift();
+        document.getElementById("reconChannel").textContent = `ch: ${a.top_channel || "—"}`;
+      }
+      if (thresholdVal !== null) {
+        document.getElementById("subScore").textContent = `Threshold: ${thresholdVal.toFixed(2)}`;
+      }
+      if (a.infer_ms !== undefined && a.infer_ms !== null) {
+        inferList.push(Number(a.infer_ms));
+        const mean = inferList.reduce((x, y) => x + y, 0) / inferList.length;
+        document.getElementById("valInfer").textContent = `${Number(a.infer_ms).toFixed(2)} ms`;
+        document.getElementById("subInfer").textContent = `Mean: ${mean.toFixed(2)} ms`;
+      }
+      latestTopChannel = a.top_channel || latestTopChannel;
+      document.getElementById("valAlerts").textContent = totalAlerts.toLocaleString();
+      document.getElementById("subAlerts").textContent = `Top ch: ${latestTopChannel || "—"}`;
+      document.getElementById("feedCount").textContent = `${totalAlerts} alerts`;
+      document.getElementById("subStatus").textContent = `Alert on ${a.top_channel} (${a.score})`;
+
+      updateChannelRatios(a.channel_ratios, a.top_channel);
+      prependAlert(a);
+      dirty = true;
+    }
+
+    function resetBuffers() {
+      CHANNELS.forEach(c => { buffers[c.key].length = 0; });
+      scoreHistory.length = 0;
+      predHistory.length = 0;
+      actualHistory.length = 0;
+      expectedHistory.length = 0;
+      document.getElementById("predRate").textContent = "Rate: 0.0%";
+      document.getElementById("reconChannel").textContent = "ch: —";
+      const badge = document.getElementById("predBadge");
+      badge.className = "badge green";
+      badge.textContent = "NORMAL (0)";
+      dirty = true;
+    }
+
+    const evtSource = new EventSource("/events");
+    evtSource.onmessage = (e) => {
+      const msg = JSON.parse(e.data);
+      if (msg.type === "telemetry") handleTelemetry(msg.data);
+      else if (msg.type === "prediction") handlePrediction(msg.data);
+      else if (msg.type === "alert") handleAlert(msg.data);
+      else if (msg.type === "diagnosis") prependDiagnosis(msg.data);
+      else if (msg.type === "reset") resetBuffers();
+      else if (msg.type === "scenarios") renderScenarios(msg.data);
+      else if (msg.type === "benchmark") renderBenchmark(msg.data);
+      else if (msg.type === "status") updateStatusPill(msg.data);
+    };
+
+    fetch("/api/state").then(r => r.json()).then(st => {
+      updateStatusPill(st.status);
+      renderScenarios(st.scenarios);
+      renderBenchmark(st.benchmark);
+      (st.recent_alerts || []).slice().reverse().forEach(handleAlert);
+      (st.recent_diagnoses || []).slice().reverse().forEach(prependDiagnosis);
+    });
+
+    document.getElementById("btnStartSim").onclick = async () => {
+      const hz = Number(document.getElementById("simHz").value);
+      const target = document.getElementById("simTarget").value;
+      const res = await fetch("/api/sim/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hz, target }),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        alert(err.error || "Failed to start stint");
+      }
+    };
+
+    document.getElementById("btnStopSim").onclick = async () => {
+      await fetch("/api/sim/stop", { method: "POST" });
+    };
+
+    document.getElementById("btnBench").onclick = async () => {
+      const res = await fetch("/api/benchmark", { method: "POST" });
+      const data = await res.json();
+      if (!data.ok) alert("No scored predictions recorded yet.");
+    };
+
+    document.getElementById("btnReport").onclick = () => {
+      window.location.href = "/api/report?format=md";
+    };
+
+    document.getElementById("btnClear").onclick = async () => {
+      await fetch("/api/clear", { method: "POST" });
+      totalFrames = 0;
+      totalAlerts = 0;
+      totalDiagnoses = 0;
+      inferList = [];
+      resetBuffers();
+      document.getElementById("valFrames").textContent = "0";
+      document.getElementById("valAlerts").textContent = "0";
+      document.getElementById("valScore").textContent = "0.00";
+      document.getElementById("valInfer").textContent = "— ms";
+      document.getElementById("subInfer").textContent = "Mean: — ms";
+      document.getElementById("feedCount").textContent = "0 alerts";
+      document.getElementById("diagCount").textContent = "0 diagnoses";
+      document.getElementById("alertFeed").innerHTML = `<div class="empty-state">Cleared. Ready for telemetry.</div>`;
+      document.getElementById("diagFeed").innerHTML = `<div class="empty-state">Cleared. Waiting for LLM diagnoses.</div>`;
+      renderBenchmark(null);
+    };
+  </script>
+</body>
+</html>

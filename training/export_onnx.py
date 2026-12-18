@@ -36,7 +36,7 @@ def export_model(
         dynamic_shapes={"x": {0: batch_dim}},
     )
     onnx_path.parent.mkdir(parents=True, exist_ok=True)
-    onnx_program.save(str(onnx_path))
+    onnx_program.save(str(onnx_path))  # type: ignore
 
 
 def verify_parity(
@@ -66,7 +66,7 @@ def verify_parity(
     onnx_out = sess.run(None, {input_name: sample_x})[0]
 
     max_diff = float(np.max(np.abs(pt_out - onnx_out)))
-    assert np.allclose(pt_out, onnx_out, atol=atol), (
+    assert np.allclose(pt_out, onnx_out, atol=atol), (  # type: ignore
         f"Parity failed: max_diff={max_diff:.2e} > atol={atol:.2e}"
     )
     return max_diff
@@ -83,7 +83,7 @@ def predict_onnx(
     for start in range(0, len(X), batch_size):
         xb = np.asarray(X[start : start + batch_size], dtype=np.float32)
         recon_b = sess.run(None, {input_name: xb})[0]
-        recons.append(recon_b)
+        recons.append(recon_b)  # type: ignore
 
     return np.concatenate(recons, axis=0)
 

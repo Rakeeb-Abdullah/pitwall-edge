@@ -1,7 +1,13 @@
 # PitWall-Edge State
-- Current Phase: 5B -> 6 (Pi 5 ARM64 Deployment / LLM Fault Diagnostician)
+- Current Phase: 6 (Complete End-to-End Demo Ready; QLoRA SFT optional next step)
 - Hardware: Linux laptop (RTX 4060 8GB) + Raspberry Pi 5 (64-bit)
-- Decisions: 10 Hz OpenF1 + physics brake-temp; 100 Hz synthetic stress mode; JSON scaler + per-channel 99th-pct error scaling (`k=1`, `max` aggregation, no sklearn/pickle on Pi); 99th-pct train threshold (`2.41`); MQTT; QLoRA in Phase 6.
+- Decisions:
+  - 10 Hz OpenF1 + physics brake-temp (`6` channels); 100 Hz synthetic stress mode.
+  - JSON z-score scaler (`training/scaler.json`), ONNX Runtime CPU inference (`training/tcn_ae.onnx`, no sklearn/PyTorch on Pi).
+  - Held-out clean-val calibration (`training/calibrate.py`) with `dual_ema` fast (`k=1`, `fast_threshold=11.43`) + smooth EMA (`k=5`, `α=0.35`, `ema_threshold=1.32`, `min_consec=3`) scoring normalized to `threshold=1.0`.
+  - MQTT bus (`pitwall/telemetry`, `pitwall/predictions`, `pitwall/alerts`, `pitwall/diagnoses`) + Ollama `qwen2.5:3b` LLM diagnostician + zero-dependency SSE Web Dashboard.
 - Completed:
-  - Phase 1–4: Data pipeline, scaler/windows, 50-epoch 1D-TCN (`tcn_ae.onnx`), ONNX parity (`2.86e-06`), locked `test.parquet` benchmark (32/32 faults caught, PR-AUC 0.5538, Clean FP 0.0084).
-  - Phase 5 (Local): Streaming ring-buffer detector (`edge/detector.py`), latency benchmark (`edge/benchmark.py`: 0.292 ms mean / 0.388 ms p99 on x86 CPU), MQTT watchdog (`edge/mqtt_node.py`) + scenario replayer (`edge/replay_pub.py`) verified end-to-end.
+  - **Phase 1–4 (Data & Model):** OpenF1 pipeline, physics brake-temp synthesis, 50-epoch 1D-TCN (`tcn_ae.onnx`, ONNX parity `2.86e-06`), `dual_ema` calibration (`training/calibrate.py`).
+  - **Held-Out `test.parquet` Benchmark (37,635 windows):** `32/32` faults detected (`100%`), `PR-AUC 0.6069`, `F1 0.7112` (gated `0.7038`, `P=0.691`, `R=0.717`), `Clean FP 0.0076`, mean TTD: `sensor_spike 0.00s`, `sensor_dropout 0.00s`, `stuck_sensor 0.92s`, `brake_drift 3.88s`.
+  - **Phase 5 (Edge Deployment):** Streaming ring-buffer detector (`edge/detector.py`), latency benchmark (`edge/benchmark.py`: `0.361 ms` mean / `0.492 ms` p99 on x86 CPU — 10 Hz & 100 Hz PASS), MQTT watchdog (`edge/mqtt_node.py`), and stint simulator (`edge/stream_driver.py`).
+  - **Phase 6 (Pit-Wall LLM & Dashboard):** Local Ollama diagnostician (`laptop/llm_node.py`), SFT dataset builder (`laptop/build_dataset.py`), real-time Pit-Wall Command Center (`laptop/dashboard.py` + `laptop/static/index.html`) with live telemetry, predictions, LLM diagnoses, post-run `metrics.py` benchmark scorecard, and `.md`/`.json` final report downloads.
